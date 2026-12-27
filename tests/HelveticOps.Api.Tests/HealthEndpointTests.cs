@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using HelveticOps.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Authentication;
@@ -43,6 +44,25 @@ public sealed class HealthEndpointTests : IAsyncLifetime
     {
         client.Dispose();
         await factory.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Swagger_keeps_work_order_parameter_descriptions()
+    {
+        using var developmentFactory = factory.WithWebHostBuilder(builder => builder.UseEnvironment("Development"));
+        using var developmentClient = developmentFactory.CreateClient();
+        using var json = JsonDocument.Parse(await developmentClient.GetStringAsync("/swagger/v1/swagger.json"));
+        var paths = json.RootElement.GetProperty("paths");
+        var listParameters = paths.GetProperty("/api/work-orders")
+            .GetProperty("get").GetProperty("parameters").EnumerateArray().ToArray();
+        Assert.Contains(listParameters, parameter =>
+            parameter.GetProperty("name").GetString()!.Equals("pageSize", StringComparison.OrdinalIgnoreCase) &&
+            parameter.GetProperty("description").GetString() == "Items per page, from 1 to 100.");
+        var getParameters = paths.GetProperty("/api/work-orders/{id}")
+            .GetProperty("get").GetProperty("parameters").EnumerateArray().ToArray();
+        Assert.Contains(getParameters, parameter =>
+            parameter.GetProperty("name").GetString() == "id" &&
+            parameter.GetProperty("description").GetString() == "Work-order identifier.");
     }
 
     [Fact]
