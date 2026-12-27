@@ -110,5 +110,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Build API image
         run: docker build -f Dockerfile.api -t helvetic-ops-api:${{ github.sha }} .
+      - name: Build Migrator image
+        run: docker build -f Dockerfile.migrator -t helvetic-ops-migrator:${{ github.sha }} .
       - name: Build Web image
         run: docker build -t helvetic-ops-web:${{ github.sha }} web

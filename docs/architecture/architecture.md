@@ -33,14 +33,14 @@ The API process does not run migrations or production seed data. Docker Compose 
 ```mermaid
 flowchart LR
     Commit[Git commit] --> Actions[GitHub Actions]
-    Actions --> Backend[.NET build and 30 tests]
+    Actions --> Backend[.NET build, unit, SQL and OpenAPI tests]
     Actions --> Migration[Clean migration and pending-model check]
-    Actions --> Angular[Angular build and 19 tests]
-    Actions --> Contract[NSwag drift check]
-    Actions --> Images[API and Web image builds]
+    Actions --> Angular[Angular lint, tests and production build]
+    Actions --> Contract[NSwag generated-client drift check]
+    Actions --> Images[API, Migrator and Web image builds]
     Migration --> SQLArtifact[Idempotent SQL artifact]
     Actions --> E2E{Protected Entra E2E config available?}
-    E2E -->|Yes| Playwright[Run 8 authenticated flows]
+    E2E -->|Yes| Playwright[Run authenticated E2E flows]
     E2E -->|No| Skipped[Visible skipped job and reason]
 ```
 
@@ -58,4 +58,4 @@ flowchart LR
 
 The repository contains an environment-aware Azure Container Apps deployment baseline for `e2e`, `nonprod`, and later `prod` targets. It defines API and Web Container Apps, a manual Migrator job, managed identity based ACR pulls, Key Vault secret references, SQL private endpoint connectivity, workspace-based Application Insights, and basic failure alerts.
 
-The first real deployment target is dedicated non-production infrastructure for authenticated E2E. Production cutover remains outside the completed boundary until non-production deployment, live authenticated Playwright, alert verification, and rollback rehearsal are complete.
+The first real deployment target is dedicated non-production infrastructure for authenticated E2E, where deployment and live authenticated Playwright verification have been exercised. Production cutover remains outside the completed boundary until alert receiver verification, rollback rehearsal, and operational acceptance are complete.

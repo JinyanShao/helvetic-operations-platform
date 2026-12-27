@@ -17,13 +17,15 @@ Microsoft Entra ID is the only implemented authentication path for protected wor
 
 ## Engineering Highlights
 
-- Work-order lifecycle rules are enforced in the domain model instead of being accepted as arbitrary status writes.
+- Work-order lifecycle rules are enforced in the domain model instead of being accepted as arbitrary status writes, and active work orders cannot lose their assignee.
+- Due timestamps are normalized to canonical UTC in the domain and converted explicitly to and from browser local wall-clock time in Angular forms across DST transitions.
 - SQL Server `rowversion` values are used as optimistic concurrency tokens and exposed through the API as Base64 versions.
 - Stale updates return HTTP 409 Problem Details responses and are surfaced in the Angular client as a reload-and-retry flow.
+- Lifecycle transitions (`StatusChanged`) and cancellations (`Cancelled`) persist `WorkOrderAuditEvent` records that are queryable via `GET /api/work-orders/{id}/audit-events` and displayed on the detail view.
 - Authorization is enforced server-side with delegated `access_as_user` scope checks and hierarchical `Operations.*` app-role policies.
-- The Angular client consumes an NSwag-generated TypeScript contract, and CI validates that the generated client stays in sync with the checked OpenAPI document.
+- The Angular client consumes an NSwag-generated TypeScript contract: backend tests verify that `web/openapi.json` matches the live Swagger document, and CI runs `npm run api:check` to verify the generated client stays in sync.
 - Database migrations run through a dedicated one-shot migrator container; the API does not migrate the database at startup.
-- GitHub Actions provides continuous integration across backend build/test, migration validation, Angular validation, generated-client drift checks, and production container builds.
+- GitHub Actions provides continuous integration across backend build/test, migration validation, Angular validation, OpenAPI and generated-client drift checks, and production container builds.
 - Azure Container Apps deployment infrastructure is parameterized for non-production first, with managed identity, Key Vault, private SQL connectivity, and manual deployment workflow support.
 
 ## Architecture
@@ -68,12 +70,14 @@ Current rules enforced by code and tests:
 
 - New work orders start as `Planned`.
 - Only `Planned` work orders can be dispatched, and dispatch requires an assignee.
+- Active work orders (`Dispatched`, `InProgress`, `Blocked`) retain a required assignee and cannot be cleared via field updates.
 - Only `Dispatched` work orders can start.
 - Only `InProgress` work orders can become `Blocked`.
 - Only `Blocked` work orders can resume to `InProgress`.
 - Only `InProgress` or `Blocked` work orders can be completed.
 - `Cancelled` and `Completed` are terminal states.
 - Cancellation requires a reason and is only allowed while the work order is still open.
+- Lifecycle transitions (`StatusChanged`) and cancellations (`Cancelled`) write `WorkOrderAuditEvent` records; initial creation and editable field updates are intentionally not audited.
 
 Lifecycle changes are not accepted as direct field updates. The API calls application services, which in turn invoke guarded domain methods such as `DispatchTo`, `Start`, `Block`, `Resume`, `Complete`, and `Cancel`.
 
@@ -107,7 +111,7 @@ The same version check is applied to update, transition, and cancellation operat
 
 Authenticated workflows depend on Microsoft Entra ID.
 
-- Angular uses `MsalGuard` for protected routes and `MsalInterceptor` for API calls.
+- Angular enforces authentication at the application shell (`AppComponent` via `MsalService.handleRedirectObservable` and `loginRedirect`) before rendering protected routes, and attaches delegated Bearer tokens to `/api/*` requests with `MsalInterceptor`.
 - The API validates bearer tokens with Microsoft Identity Web.
 - Every protected policy requires both:
   - delegated scope `access_as_user` in `scp`
@@ -117,7 +121,7 @@ Current server-side policy hierarchy:
 
 | Role | API permissions |
 |---|---|
-| `Operations.Viewer` | Read dashboard and work orders |
+| `Operations.Viewer` | Read dashboard summary, work-order list/detail, and audit history |
 | `Operations.Dispatcher` | Viewer permissions plus create, update, assign, and transition |
 | `Operations.Manager` | Dispatcher permissions plus cancellation |
 
@@ -130,19 +134,21 @@ Full registration and configuration steps are in [docs/entra/README.md](docs/ent
 The Angular application in [`web/`](web/) uses:
 
 - generated API access through [`web/src/app/api/generated/`](web/src/app/api/generated/)
-- a facade layer for list/detail/create/update/transition/cancel operations
-- route-level authenticated workflows for dashboard, work-order list, create, detail, and redirect handling
+- a facade layer for summary, list, detail, audit history, create, update, transition, and cancel operations
+- lazy-loaded authenticated workflows for dashboard, work-order list, create, and detail views
 - explicit loading, empty, saving, retry, and conflict states
 
 The backend exposes Minimal API endpoints for:
 
-- list and detail reads
-- work-order creation
-- editable field updates
-- guarded status transitions
-- manager-only cancellation
+- database-wide operational summary counts (`GET /api/work-orders/summary`)
+- list and detail reads (`GET /api/work-orders`, `GET /api/work-orders/{id}`)
+- chronological audit history reads (`GET /api/work-orders/{id}/audit-events`)
+- work-order creation (`POST /api/work-orders`)
+- editable field updates (`PUT /api/work-orders/{id}`)
+- guarded status transitions (`POST /api/work-orders/{id}/transitions`)
+- manager-only cancellation (`POST /api/work-orders/{id}/cancel`)
 
-The checked OpenAPI document is [`web/openapi.json`](web/openapi.json), and the NSwag configuration is [`web/nswag.json`](web/nswag.json).
+The checked OpenAPI document is [`web/openapi.json`](web/openapi.json) (verified against live Swagger output by `OpenApiContractTests`), and the NSwag configuration is [`web/nswag.json`](web/nswag.json) (verified by `npm run api:check --prefix web`).
 
 ## Getting Started
 
@@ -240,7 +246,7 @@ List view with status, priority, site, and SLA-risk filtering plus server-side p
 
 ![Work Order detail](docs/images/work-order-detail.png)
 
-Detail view with audit history and role-gated operational actions.
+Detail view with work-order facts and role-gated operational actions (the live application also renders chronological audit history below operational actions).
 
 **Conflict handling**
 

@@ -38,7 +38,7 @@ That led to:
 
 - delegated `access_as_user` scope validation in the API
 - app-role-based policies for Viewer, Dispatcher, and Manager capabilities
-- Angular route protection and token acquisition through MSAL
+- Angular shell authentication gating (`AppComponent`) and Bearer token acquisition (`MsalInterceptor`) through MSAL
 - server-side policy enforcement remaining authoritative over UI visibility
 
 ### 4. Contract and delivery discipline

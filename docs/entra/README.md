@@ -51,7 +51,7 @@ Every protected API policy requires an authenticated token, the delegated `acces
 
 Current endpoint enforcement is:
 
-- Viewer policy: Work Order list and detail
+- Viewer policy: Work Order summary, list, detail, and audit history
 - Dispatcher policy: create, update and lifecycle transition
 - Manager policy: cancellation
 
