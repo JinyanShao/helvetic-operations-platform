@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -195,5 +195,46 @@ describe('WorkOrderDetailComponent', () => {
     expect(component.conflict()).toBe(false);
     expect(component.item()?.version).toBe('BAAAAAAAAAA=');
     expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders chronological audit history and keeps detail visible on inline mutation errors', () => {
+    get.mockReturnValue(of(detail('AAAAAAAAAAA=', WorkOrderStatus.Dispatched, 'Lea Müller')));
+    auditEvents.mockReturnValue(of([new WorkOrderAuditEventItem({
+      id: 'evt-1',
+      workOrderId: 'work-order-id',
+      eventType: WorkOrderAuditEventType.StatusChanged,
+      fromStatus: WorkOrderStatus.Planned,
+      toStatus: WorkOrderStatus.Dispatched,
+      actorDisplayName: 'Noah Frei',
+      occurredAt: new Date('2026-08-03T09:00:00Z')
+    })]));
+    update.mockReturnValue(throwError(() => new ApiException('Bad request', 400,
+      JSON.stringify({ detail: 'Server rejected update' }), {}, null)));
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [WorkOrderDetailComponent],
+      providers: [
+        provideRouter([]),
+        { provide: WorkOrderFacade, useValue: { get, auditEvents, update, transition, cancel } },
+        { provide: AuthService, useValue: { roles: ['Operations.Manager'] } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'work-order-id' }) } } }
+      ]
+    });
+
+    const fixture = TestBed.createComponent(WorkOrderDetailComponent);
+    fixture.detectChanges();
+
+    const initialText = fixture.nativeElement.textContent as string;
+    expect(initialText).toContain('Audit history');
+    expect(initialText).toContain('Noah Frei');
+    expect(initialText).toContain('Planned → Dispatched');
+
+    fixture.componentInstance.save();
+    fixture.detectChanges();
+
+    const errorText = fixture.nativeElement.textContent as string;
+    expect(errorText).toContain('Inspect lift');
+    expect(errorText).toContain('Server rejected update');
   });
 });
