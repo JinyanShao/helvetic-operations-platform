@@ -1,26 +1,38 @@
 <div class="shell">
   <aside class="rail" [class.rail--open]="navOpen()">
-    <a class="brand" href="#" aria-label="Helvetic Ops home">
+    <a class="brand" routerLink="/" (click)="navOpen.set(false)" aria-label="Helvetic Ops home">
       <span class="brand__cross" aria-hidden="true"></span>
       <span>HELVETIC<br>OPS</span>
     </a>
     <nav aria-label="Primary">
-      <a class="nav-item nav-item--active" href="#overview"><span>01</span> Control room</a>
-      <a class="nav-item" routerLink="/work-orders"><span>02</span> Work orders</a>
-      <a class="nav-item" href="#teams"><span>03</span> Field teams</a>
-      <a class="nav-item" href="#sites"><span>04</span> Sites</a>
-      <a class="nav-item" href="#reports"><span>05</span> Reports</a>
+      <a class="nav-item nav-item--active" routerLink="/" aria-current="page" (click)="navOpen.set(false)"><span>01</span> Control room</a>
+      <a class="nav-item" routerLink="/work-orders" (click)="navOpen.set(false)"><span>02</span> Work orders</a>
+      <a class="nav-item" routerLink="/work-orders" [queryParams]="{ slaRisk: true }" (click)="navOpen.set(false)"><span>03</span> SLA at risk</a>
+      @if (canDispatch) {
+        <a class="nav-item" routerLink="/work-orders/new" (click)="navOpen.set(false)"><span>04</span> Create order</a>
+      }
     </nav>
     <div class="rail__footer">
-      <span class="system-dot"></span>
-      <div><strong>All systems operational</strong><small>Updated 08:42 CET</small></div>
+      <span class="system-dot" [class.system-dot--error]="!!(error() || summaryError())"></span>
+      <div>
+        @if (error() || summaryError()) {
+          <strong>API sync issue</strong>
+          <small>Retry to refresh</small>
+        } @else if (lastSyncedAt(); as syncedAt) {
+          <strong>API connected</strong>
+          <small>Synced {{ syncedAt | date:'HH:mm' }}</small>
+        } @else {
+          <strong>Connecting…</strong>
+          <small>Loading live data</small>
+        }
+      </div>
     </div>
   </aside>
 
   <main>
     <header class="topbar">
-      <button class="menu" type="button" (click)="navOpen.set(!navOpen())" aria-label="Toggle navigation">Menu</button>
-      <div><span class="eyebrow">Sunday / 02 August</span><strong>Operations control room</strong></div>
+      <button class="menu" type="button" (click)="navOpen.set(!navOpen())" [attr.aria-expanded]="navOpen()" aria-label="Toggle navigation">Menu</button>
+      <div><span class="eyebrow">{{ today | date:'EEEE / dd MMMM' }}</span><strong>Operations control room</strong></div>
       <button class="operator" type="button" (click)="auth.logout()" title="Sign out">
         <span>{{ auth.initials }}</span><div><strong>{{ auth.displayName }}</strong><small>{{ auth.roles[0] || 'Authenticated operator' }} · Sign out</small></div>
       </button>
@@ -28,47 +40,90 @@
 
     <section class="hero" id="overview">
       <div>
-        <span class="eyebrow">Network pulse / live</span>
-        <h1>Good morning.<br><em>Four sites need you.</em></h1>
-        <p>Priorities, capacity and service risk across the network—one decision surface for the day ahead.</p>
+        <span class="eyebrow">Operations overview</span>
+        <h1>Control room.<br><em>{{ headline() }}</em></h1>
+        <p>Live work-order status, SLA risk, and queue priorities across active sites.</p>
       </div>
-      <a class="primary-action" routerLink="/work-orders/new"><span>+</span> Create work order</a>
+      @if (canDispatch) {
+        <a class="primary-action" routerLink="/work-orders/new"><span>+</span> Create work order</a>
+      }
     </section>
 
-    <section class="pulse" aria-label="Network status timeline">
-      <div class="pulse__label">06:00</div><div class="pulse__track"><i style="left: 18%"></i><i class="warning" style="left: 47%"></i><i style="left: 72%"></i><b style="left: 35%"></b></div><div class="pulse__label">18:00</div>
-    </section>
+    @if (summaryError()) {
+      <div class="summary-alert" role="alert">
+        {{ summaryError() }}
+        <button type="button" (click)="loadSummary()">Retry</button>
+      </div>
+    }
 
     <section class="metrics" aria-label="Key operations metrics">
-      <article><span>Active now</span><strong>{{ activeCount() }}</strong><small>Across 4 sites</small></article>
-      <article class="metric--alert"><span>SLA at risk</span><strong>{{ atRisk().length }}</strong><small>Decision needed</small></article>
-      <article><span>Teams available</span><strong>7<span>/12</span></strong><small>58% capacity</small></article>
-      <article><span>Closed today</span><strong>18</strong><small>94% on target</small></article>
+      <article>
+        <span>Active now</span>
+        <strong>{{ summary()?.activeCount ?? '—' }}</strong>
+        <small>
+          @if (summary(); as current) {
+            Across {{ current.openSiteCount ?? 0 }} open {{ current.openSiteCount === 1 ? 'site' : 'sites' }}
+          } @else {
+            Dispatched, in progress, blocked
+          }
+        </small>
+      </article>
+      <article [class.metric--alert]="(summary()?.slaAtRiskCount ?? 0) > 0">
+        <span>SLA at risk</span>
+        <strong>{{ summary()?.slaAtRiskCount ?? '—' }}</strong>
+        <small>Due within 2h or overdue</small>
+      </article>
+      <article>
+        <span>Planned</span>
+        <strong>{{ summary()?.plannedCount ?? '—' }}</strong>
+        <small>Awaiting dispatch</small>
+      </article>
+      <article>
+        <span>Blocked</span>
+        <strong>{{ summary()?.blockedCount ?? '—' }}</strong>
+        <small>
+          @if (summary(); as current) {
+            {{ current.completedCount ?? 0 }} completed total
+          } @else {
+            Requires intervention
+          }
+        </small>
+      </article>
     </section>
 
     <section class="board" id="orders">
       <header class="section-head">
-        <div><span class="eyebrow">Queue / {{ orders().length }} items</span><h2>Work requiring attention</h2></div>
-        <div class="filters" role="group" aria-label="Filter work orders">
-          <button type="button" [class.active]="activeFilter() === 'All'" (click)="setFilter('All')">All</button>
-          <button type="button" [class.active]="activeFilter() === 'At risk'" (click)="setFilter('At risk')">At risk</button>
+        <div>
+          <span class="eyebrow">Queue / showing {{ orders().length }} of {{ totalCount() }}</span>
+          <h2>Work requiring attention</h2>
+        </div>
+        <div class="board-controls">
+          <div class="filters" role="group" aria-label="Filter work orders">
+            <button type="button" [class.active]="activeFilter() === 'All'" (click)="setFilter('All')">All</button>
+            <button type="button" [class.active]="activeFilter() === 'At risk'" (click)="setFilter('At risk')">At risk</button>
+          </div>
+          <a class="board-link" routerLink="/work-orders" [queryParams]="activeFilter() === 'At risk' ? { slaRisk: true } : null">View full register →</a>
         </div>
       </header>
 
       <div class="order-table">
         <div class="order-row order-row--head"><span>Reference / site</span><span>Work</span><span>Owner</span><span>Status</span><span>Due</span></div>
-        @if (loading()) { <div class="empty" role="status">Loading work orders…</div> }
-        @else if (error()) { <div class="empty" role="alert">{{ error() }} <button type="button" (click)="load()">Retry</button></div> }
-        @for (order of orders(); track order.id) {
-          <article class="order-row">
-            <div><strong>{{ order.reference }}</strong><small>{{ order.site }}</small></div>
-            <div><strong>{{ order.summary }}</strong><small class="priority priority--{{ order.priority?.toLowerCase() }}">{{ order.priority }}</small></div>
-            <span>{{ order.assignee || 'Unassigned' }}</span>
-            <span class="status status--{{ order.status?.toLowerCase() }}">{{ statusLabel(order.status) }}</span>
-            <time [attr.datetime]="order.dueAt?.toISOString()">{{ order.dueAt | date:'HH:mm' }}</time>
-          </article>
-        } @empty {
-          <div class="empty">No work orders match this view.</div>
+        @if (loading()) {
+          <div class="empty" role="status">Loading work orders…</div>
+        } @else if (error()) {
+          <div class="empty empty--error" role="alert">{{ error() }} <button type="button" (click)="load()">Retry</button></div>
+        } @else {
+          @for (order of orders(); track order.id) {
+            <a class="order-row" [routerLink]="['/work-orders', order.id]">
+              <div><strong>{{ order.reference }}</strong><small>{{ order.site }}</small></div>
+              <div><strong>{{ order.summary }}</strong><small class="priority priority--{{ order.priority?.toLowerCase() }}">{{ order.priority }}</small></div>
+              <span>{{ order.assignee || 'Unassigned' }}</span>
+              <span class="status status--{{ order.status?.toLowerCase() }}">{{ statusLabel(order.status) }}</span>
+              <time [attr.datetime]="order.dueAt?.toISOString()" [attr.title]="order.dueAt | date:'medium'">{{ order.dueAt | date:'dd MMM, HH:mm' }}</time>
+            </a>
+          } @empty {
+            <div class="empty">No work orders match this view.</div>
+          }
         }
       </div>
     </section>
