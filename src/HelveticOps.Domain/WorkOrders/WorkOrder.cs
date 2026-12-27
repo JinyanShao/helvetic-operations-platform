@@ -22,7 +22,7 @@ public sealed class WorkOrder
         Site = site.Trim();
         Summary = summary.Trim();
         Priority = priority;
-        DueAt = dueAt;
+        DueAt = dueAt.ToUniversalTime();
         Status = WorkOrderStatus.Planned;
         CreatedAt = createdAt;
         UpdatedAt = CreatedAt;
@@ -50,10 +50,13 @@ public sealed class WorkOrder
         if (string.IsNullOrWhiteSpace(site)) throw new WorkOrderValidationException("A site is required.", nameof(site));
         if (string.IsNullOrWhiteSpace(summary)) throw new WorkOrderValidationException("A summary is required.", nameof(summary));
         EnsureDefinedPriority(priority);
+        if (Status is not WorkOrderStatus.Planned && string.IsNullOrWhiteSpace(assignee))
+            throw new WorkOrderValidationException("An assignee is required for active work orders.", nameof(assignee));
+
         Site = site.Trim();
         Summary = summary.Trim();
         Priority = priority;
-        DueAt = dueAt;
+        DueAt = dueAt.ToUniversalTime();
         Assignee = string.IsNullOrWhiteSpace(assignee) ? null : assignee.Trim();
         UpdatedAt = changedAt;
     }

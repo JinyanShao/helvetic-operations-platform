@@ -122,6 +122,73 @@ public sealed class WorkOrderTests
             .WithMessage("An assignee is required. (Parameter 'assignee')");
     }
 
+    [Theory]
+    [InlineData(WorkOrderStatus.Dispatched)]
+    [InlineData(WorkOrderStatus.InProgress)]
+    [InlineData(WorkOrderStatus.Blocked)]
+    public void Active_order_cannot_lose_its_assignee(WorkOrderStatus status)
+    {
+        var order = NewOrderInState(status);
+        var originalSite = order.Site;
+
+        Action update = () => order.Update("Bern", "Revised", WorkOrderPriority.Standard,
+            Now.AddHours(2), " ", Now.AddMinutes(30));
+
+        update.Should().Throw<WorkOrderValidationException>()
+            .WithMessage("An assignee is required for active work orders. (Parameter 'assignee')");
+        order.Assignee.Should().NotBeNullOrWhiteSpace();
+        order.Site.Should().Be(originalSite);
+    }
+
+    [Fact]
+    public void Planned_order_can_assign_and_clear_assignee_on_update()
+    {
+        var order = NewOrder();
+
+        order.Update("Bern", "Prepared", WorkOrderPriority.Standard, Now.AddHours(4), "Lea Müller", Now.AddMinutes(10));
+        order.Assignee.Should().Be("Lea Müller");
+
+        order.Update("Bern", "Unassigned again", WorkOrderPriority.Standard, Now.AddHours(5), "  ", Now.AddMinutes(20));
+        order.Assignee.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("2026-01-15T09:30:00+01:00", "2026-01-15T08:30:00+00:00")] // Europe/Zurich winter (CET)
+    [InlineData("2026-07-15T09:30:00+02:00", "2026-07-15T07:30:00+00:00")] // Europe/Zurich summer (CEST)
+    [InlineData("2026-03-29T03:30:00+02:00", "2026-03-29T01:30:00+00:00")] // Europe/Zurich spring-forward DST
+    [InlineData("2026-10-25T02:30:00+01:00", "2026-10-25T01:30:00+00:00")] // Europe/Zurich fall-back DST
+    public void DueAt_with_zurich_offsets_is_normalized_to_utc_on_create_and_update(string inputIso, string expectedUtcIso)
+    {
+        var inputDueAt = DateTimeOffset.Parse(inputIso);
+        var expectedUtc = DateTimeOffset.Parse(expectedUtcIso);
+
+        var order = NewOrder(inputDueAt);
+        order.DueAt.Should().Be(expectedUtc);
+        order.DueAt.Offset.Should().Be(TimeSpan.Zero);
+
+        var updatedInput = inputDueAt.AddHours(3);
+        order.Update("Zürich HB", "Updated timing", WorkOrderPriority.Urgent, updatedInput, null, Now.AddMinutes(10));
+        order.DueAt.Should().Be(expectedUtc.AddHours(3));
+        order.DueAt.Offset.Should().Be(TimeSpan.Zero);
+    }
+
+    [Fact]
+    public void Sla_risk_uses_elapsed_utc_duration_across_zurich_dst_transitions()
+    {
+        // Spring forward (2026-03-29): 01:30+01:00 (00:30Z) to 03:30+02:00 (01:30Z) is 1 real hour -> at risk.
+        var beforeSpringForward = DateTimeOffset.Parse("2026-03-29T01:30:00+01:00");
+        var afterSpringForward = DateTimeOffset.Parse("2026-03-29T03:30:00+02:00");
+        var springOrder = NewOrder(afterSpringForward);
+        springOrder.IsAtRisk(beforeSpringForward).Should().BeTrue();
+
+        // Fall back (2026-10-25): 01:30+02:00 (23:30Z prev day) to 02:31+01:00 (01:31Z) is 2h 01m -> not at risk.
+        var beforeFallBack = DateTimeOffset.Parse("2026-10-25T01:30:00+02:00");
+        var afterFallBackWithinTwoHours = DateTimeOffset.Parse("2026-10-25T02:30:00+01:00");
+        var afterFallBackBeyondTwoHours = DateTimeOffset.Parse("2026-10-25T02:31:00+01:00");
+        NewOrder(afterFallBackWithinTwoHours).IsAtRisk(beforeFallBack).Should().BeTrue();
+        NewOrder(afterFallBackBeyondTwoHours).IsAtRisk(beforeFallBack).Should().BeFalse();
+    }
+
     [Fact]
     public void Update_rejects_an_undefined_priority()
     {

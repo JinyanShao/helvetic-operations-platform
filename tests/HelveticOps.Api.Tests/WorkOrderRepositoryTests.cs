@@ -71,4 +71,79 @@ public sealed class WorkOrderRepositoryTests(SqlServerFixture database) : IAsync
         Assert.Contains(migrations, name => name.EndsWith("InitialWorkOrders", StringComparison.Ordinal));
         Assert.True(await db.Database.CanConnectAsync());
     }
+
+    [Fact]
+    public async Task Summary_computes_database_wide_aggregates_and_preserves_utc_due_dates()
+    {
+        var now = DateTimeOffset.Parse("2026-03-29T00:30:00+00:00"); // 01:30 CET before Zurich spring-forward
+        await using (var setup = database.CreateContext())
+        {
+            var planned = new WorkOrder("WO-SUM-1", "Zürich HB", "Planned task", WorkOrderPriority.Standard,
+                DateTimeOffset.Parse("2026-03-29T03:30:00+02:00"), now); // 01:30Z -> 1h away (at risk)
+            var active = new WorkOrder("WO-SUM-2", "Zürich HB", "Active task", WorkOrderPriority.Urgent,
+                now.AddHours(6), now);
+            active.DispatchTo("Lea Müller", now.AddMinutes(5));
+            var blocked = new WorkOrder("WO-SUM-3", "Basel SBB", "Blocked task", WorkOrderPriority.Critical,
+                now.AddMinutes(30), now);
+            blocked.DispatchTo("Noah Frei", now.AddMinutes(5));
+            blocked.Start(now.AddMinutes(10));
+            blocked.Block(now.AddMinutes(15));
+            var completed = new WorkOrder("WO-SUM-4", "Geneva", "Completed task", WorkOrderPriority.Standard,
+                now.AddMinutes(-30), now.AddHours(-3));
+            completed.DispatchTo("Lea Müller", now.AddHours(-2));
+            completed.Start(now.AddHours(-1));
+            completed.Complete(now.AddMinutes(-15));
+            var cancelled = new WorkOrder("WO-SUM-5", "Lugano", "Cancelled task", WorkOrderPriority.Standard,
+                now.AddMinutes(-10), now.AddHours(-2));
+            cancelled.Cancel("No longer needed", now.AddMinutes(-20));
+
+            setup.WorkOrders.AddRange(planned, active, blocked, completed, cancelled);
+            await setup.SaveChangesAsync();
+        }
+
+        await using var verify = database.CreateContext();
+        var repository = new WorkOrderRepository(verify);
+        var summary = await repository.GetSummaryAsync(now, default);
+
+        Assert.Equal(1, summary.PlannedCount);
+        Assert.Equal(2, summary.ActiveCount);
+        Assert.Equal(1, summary.BlockedCount);
+        Assert.Equal(2, summary.SlaAtRiskCount);
+        Assert.Equal(1, summary.CompletedCount);
+        Assert.Equal(1, summary.CancelledCount);
+        Assert.Equal(2, summary.OpenSiteCount);
+        Assert.Equal(5, summary.TotalCount);
+
+        var persistedPlanned = await verify.WorkOrders.AsNoTracking().SingleAsync(x => x.Reference == "WO-SUM-1");
+        Assert.Equal(DateTimeOffset.Parse("2026-03-29T01:30:00+00:00"), persistedPlanned.DueAt);
+        Assert.Equal(TimeSpan.Zero, persistedPlanned.DueAt.Offset);
+    }
+
+    [Fact]
+    public async Task Audit_events_are_returned_in_chronological_order()
+    {
+        var now = new DateTimeOffset(2026, 8, 3, 8, 0, 0, TimeSpan.Zero);
+        Guid id;
+        await using (var setup = database.CreateContext())
+        {
+            var order = new WorkOrder("WO-AUD-1", "Bern", "Audit query", WorkOrderPriority.Urgent, now.AddHours(4), now);
+            id = order.Id;
+            setup.WorkOrders.Add(order);
+            setup.WorkOrderAuditEvents.AddRange(
+                new WorkOrderAuditEvent(id, WorkOrderAuditEventType.Cancelled, WorkOrderStatus.Dispatched,
+                    WorkOrderStatus.Cancelled, "oid-2", "Manager", now.AddMinutes(20), "Superseded"),
+                new WorkOrderAuditEvent(id, WorkOrderAuditEventType.StatusChanged, WorkOrderStatus.Planned,
+                    WorkOrderStatus.Dispatched, "oid-1", "Dispatcher", now.AddMinutes(5)));
+            await setup.SaveChangesAsync();
+        }
+
+        await using var verify = database.CreateContext();
+        var repository = new WorkOrderRepository(verify);
+        var events = await repository.GetAuditEventsAsync(id, default);
+
+        Assert.Equal(2, events.Count);
+        Assert.Equal(WorkOrderAuditEventType.StatusChanged, events[0].EventType);
+        Assert.Equal(WorkOrderAuditEventType.Cancelled, events[1].EventType);
+        Assert.Equal("Superseded", events[1].Reason);
+    }
 }

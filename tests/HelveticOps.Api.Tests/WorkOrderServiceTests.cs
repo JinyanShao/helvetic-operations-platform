@@ -63,6 +63,47 @@ public sealed class WorkOrderServiceTests
         await repository.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task Summary_delegates_to_repository_with_current_utc_time()
+    {
+        var expected = new WorkOrderSummary(2, 3, 1, 2, 4, 1, 3, 10);
+        repository.GetSummaryAsync(Now, Arg.Any<CancellationToken>()).Returns(expected);
+        var service = new WorkOrderService(repository, new FixedTimeProvider(Now));
+
+        var actual = await service.GetSummaryAsync(default);
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public async Task Audit_events_raise_not_found_when_work_order_does_not_exist()
+    {
+        var id = Guid.NewGuid();
+        repository.ExistsAsync(id, Arg.Any<CancellationToken>()).Returns(false);
+        var service = new WorkOrderService(repository, new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<WorkOrderNotFoundException>(() => service.GetAuditEventsAsync(id, default));
+        await repository.DidNotReceive().GetAuditEventsAsync(id, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Audit_events_return_ordered_history_for_existing_work_order()
+    {
+        var id = Guid.NewGuid();
+        IReadOnlyList<WorkOrderAuditEventItem> expected =
+        [
+            new WorkOrderAuditEventItem(Guid.NewGuid(), id, WorkOrderAuditEventType.StatusChanged,
+                WorkOrderStatus.Planned, WorkOrderStatus.Dispatched, "oid-1", "Lea Müller", Now, null)
+        ];
+        repository.ExistsAsync(id, Arg.Any<CancellationToken>()).Returns(true);
+        repository.GetAuditEventsAsync(id, Arg.Any<CancellationToken>()).Returns(expected);
+        var service = new WorkOrderService(repository, new FixedTimeProvider(Now));
+
+        var actual = await service.GetAuditEventsAsync(id, default);
+
+        Assert.Equal(expected, actual);
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset value) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => value;

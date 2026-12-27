@@ -6,7 +6,10 @@ namespace HelveticOps.Application.WorkOrders;
 public interface IWorkOrderRepository
 {
     Task<PagedResult<WorkOrderListItem>> QueryAsync(WorkOrderQuery query, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<WorkOrderSummary> GetSummaryAsync(DateTimeOffset now, CancellationToken cancellationToken);
     Task<WorkOrderDetail?> GetDetailAsync(Guid id, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken);
+    Task<IReadOnlyList<WorkOrderAuditEventItem>> GetAuditEventsAsync(Guid workOrderId, CancellationToken cancellationToken);
     Task<WorkOrder?> GetForUpdateAsync(Guid id, byte[] expectedVersion, CancellationToken cancellationToken);
     Task AddAsync(WorkOrder workOrder, CancellationToken cancellationToken);
     Task AddAuditEventAsync(WorkOrderAuditEvent auditEvent, CancellationToken cancellationToken);
@@ -61,6 +64,13 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSi
 {
     public int TotalPages => TotalCount == 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
 }
+
+public sealed record WorkOrderSummary(int PlannedCount, int ActiveCount, int BlockedCount, int SlaAtRiskCount,
+    int CompletedCount, int CancelledCount, int OpenSiteCount, int TotalCount);
+
+public sealed record WorkOrderAuditEventItem(Guid Id, Guid WorkOrderId, WorkOrderAuditEventType EventType,
+    WorkOrderStatus? FromStatus, WorkOrderStatus? ToStatus, string? ActorObjectId, string? ActorDisplayName,
+    DateTimeOffset OccurredAt, string? Reason);
 
 public sealed record WorkOrderListItem(Guid Id, string Reference, string Site, string Summary,
     WorkOrderPriority Priority, WorkOrderStatus Status, DateTimeOffset DueAt, string? Assignee,

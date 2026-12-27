@@ -145,6 +145,66 @@ public sealed class WorkOrderApiTests(SqlServerFixture database) : IAsyncLifetim
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Clearing_assignee_on_active_work_order_returns_bad_request()
+    {
+        var created = await (await client.PostAsJsonAsync("/api/work-orders", ValidCreate("WO-ACT")))
+            .Content.ReadFromJsonAsync<WorkOrderDetail>();
+        var dispatched = await (await client.PostAsJsonAsync($"/api/work-orders/{created!.Id}/transitions",
+            new TransitionWorkOrderRequest(WorkOrderStatus.Dispatched, "Noah Frei", created.Version)))
+            .Content.ReadFromJsonAsync<WorkOrderDetail>();
+
+        var clearResponse = await client.PutAsJsonAsync($"/api/work-orders/{created.Id}",
+            new UpdateWorkOrderRequest("Zürich HB", "Inspect platform lift", WorkOrderPriority.Critical,
+                DateTimeOffset.UtcNow.AddDays(1), "   ", dispatched!.Version));
+
+        Assert.Equal(HttpStatusCode.BadRequest, clearResponse.StatusCode);
+        var problem = await clearResponse.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal("An assignee is required for active work orders. (Parameter 'assignee')", problem!.Detail);
+    }
+
+    [Fact]
+    public async Task Summary_and_audit_endpoints_return_real_data_for_viewer()
+    {
+        var first = await (await client.PostAsJsonAsync("/api/work-orders", ValidCreate("WO-SUM-A")))
+            .Content.ReadFromJsonAsync<WorkOrderDetail>();
+        var second = await (await client.PostAsJsonAsync("/api/work-orders",
+            new CreateWorkOrderRequest("WO-SUM-B", "Basel SBB", "Check switch", WorkOrderPriority.Standard,
+                DateTimeOffset.Parse("2026-07-15T09:30:00+02:00"))))
+            .Content.ReadFromJsonAsync<WorkOrderDetail>();
+        Assert.Equal(DateTimeOffset.Parse("2026-07-15T07:30:00+00:00"), second!.DueAt);
+
+        var dispatched = await (await client.PostAsJsonAsync($"/api/work-orders/{first!.Id}/transitions",
+            new TransitionWorkOrderRequest(WorkOrderStatus.Dispatched, "Lea Müller", first.Version)))
+            .Content.ReadFromJsonAsync<WorkOrderDetail>();
+        await client.PostAsJsonAsync($"/api/work-orders/{first.Id}/cancel",
+            new CancelWorkOrderRequest("Replaced by planned maintenance", dispatched!.Version));
+
+        client.DefaultRequestHeaders.Remove("X-Test-Role");
+        client.DefaultRequestHeaders.Add("X-Test-Role", "Operations.Viewer");
+
+        var summaryResponse = await client.GetAsync("/api/work-orders/summary");
+        Assert.Equal(HttpStatusCode.OK, summaryResponse.StatusCode);
+        var summary = await summaryResponse.Content.ReadFromJsonAsync<WorkOrderSummary>();
+        Assert.Equal(2, summary!.TotalCount);
+        Assert.Equal(1, summary.PlannedCount);
+        Assert.Equal(1, summary.CancelledCount);
+        Assert.Equal(1, summary.OpenSiteCount);
+
+        var auditResponse = await client.GetAsync($"/api/work-orders/{first.Id}/audit-events");
+        Assert.Equal(HttpStatusCode.OK, auditResponse.StatusCode);
+        var auditEvents = await auditResponse.Content.ReadFromJsonAsync<List<WorkOrderAuditEventItem>>();
+        Assert.Equal(2, auditEvents!.Count);
+        Assert.Equal(WorkOrderAuditEventType.StatusChanged, auditEvents[0].EventType);
+        Assert.Equal(WorkOrderStatus.Planned, auditEvents[0].FromStatus);
+        Assert.Equal(WorkOrderStatus.Dispatched, auditEvents[0].ToStatus);
+        Assert.Equal(WorkOrderAuditEventType.Cancelled, auditEvents[1].EventType);
+        Assert.Equal("Replaced by planned maintenance", auditEvents[1].Reason);
+
+        var missingAudit = await client.GetAsync($"/api/work-orders/{Guid.NewGuid()}/audit-events");
+        Assert.Equal(HttpStatusCode.NotFound, missingAudit.StatusCode);
+    }
+
     private static CreateWorkOrderRequest ValidCreate(string reference) =>
         new(reference, "Zürich HB", "Inspect platform lift", WorkOrderPriority.Critical, DateTimeOffset.UtcNow.AddDays(1));
 }

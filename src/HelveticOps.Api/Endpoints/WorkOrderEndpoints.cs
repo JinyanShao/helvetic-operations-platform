@@ -25,9 +25,20 @@ public static class WorkOrderEndpoints
                 ("site", "Optional exact site filter."), ("slaRisk", "Optional SLA-risk filter."),
                 ("sort", "Allowed sort field."), ("direction", "Ascending or descending sort direction.")));
 
+        group.MapGet("/summary", SummaryAsync).RequireAuthorization(OperationsPolicies.Viewer)
+            .WithName("GetWorkOrderSummary").WithSummary("Get operational work-order summary")
+            .WithDescription("Returns database-wide status, SLA-risk, and active-site aggregate counts.")
+            .Produces<WorkOrderSummary>().WithOpenApi();
+
         group.MapGet("/{id:guid}", GetAsync).RequireAuthorization(OperationsPolicies.Viewer)
             .WithName("GetWorkOrder").WithSummary("Get one work order")
             .Produces<WorkOrderDetail>().ProducesProblem(StatusCodes.Status404NotFound)
+            .WithOpenApi(operation => DescribeParameters(operation, ("id", "Work-order identifier.")));
+
+        group.MapGet("/{id:guid}/audit-events", AuditEventsAsync).RequireAuthorization(OperationsPolicies.Viewer)
+            .WithName("GetWorkOrderAuditEvents").WithSummary("Get chronological audit history for one work order")
+            .WithDescription("Returns persisted lifecycle transition and cancellation audit events for the work order.")
+            .Produces<IReadOnlyList<WorkOrderAuditEventItem>>().ProducesProblem(StatusCodes.Status404NotFound)
             .WithOpenApi(operation => DescribeParameters(operation, ("id", "Work-order identifier.")));
 
         group.MapPost("/", CreateAsync).RequireAuthorization(OperationsPolicies.Dispatcher)
@@ -64,8 +75,14 @@ public static class WorkOrderEndpoints
             request.Priority, request.Site, request.SlaRisk, request.Sort, request.Direction), cancellationToken));
     }
 
+    private static async Task<IResult> SummaryAsync(WorkOrderService service, CancellationToken cancellationToken) =>
+        Results.Ok(await service.GetSummaryAsync(cancellationToken));
+
     private static async Task<IResult> GetAsync(Guid id, WorkOrderService service, CancellationToken cancellationToken) =>
         Results.Ok(await service.GetAsync(id, cancellationToken));
+
+    private static async Task<IResult> AuditEventsAsync(Guid id, WorkOrderService service, CancellationToken cancellationToken) =>
+        Results.Ok(await service.GetAuditEventsAsync(id, cancellationToken));
 
     private static async Task<IResult> CreateAsync(CreateWorkOrderRequest request,
         IValidator<CreateWorkOrderRequest> validator, WorkOrderService service, CancellationToken cancellationToken)
