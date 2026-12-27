@@ -17,14 +17,14 @@ export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL');
 export interface IClient {
     /**
      * List and filter work orders
-     * @param page (optional) 
-     * @param pageSize (optional) 
-     * @param status (optional) 
-     * @param priority (optional) 
-     * @param site (optional) 
-     * @param slaRisk (optional) 
-     * @param sort (optional) 
-     * @param direction (optional) 
+     * @param page (optional) One-based page number.
+     * @param pageSize (optional) Items per page, from 1 to 100.
+     * @param status (optional) Optional work-order status filter.
+     * @param priority (optional) Optional priority filter.
+     * @param site (optional) Optional exact site filter.
+     * @param slaRisk (optional) Optional SLA-risk filter.
+     * @param sort (optional) Allowed sort field.
+     * @param direction (optional) Ascending or descending sort direction.
      * @return OK
      */
     listWorkOrders(page?: number | undefined, pageSize?: number | undefined, status?: WorkOrderStatus | undefined, priority?: WorkOrderPriority | undefined, site?: string | undefined, slaRisk?: boolean | undefined, sort?: WorkOrderSort | undefined, direction?: SortDirection | undefined): Observable<WorkOrderListItemPagedResult>;
@@ -34,22 +34,37 @@ export interface IClient {
      */
     createWorkOrder(body: CreateWorkOrderRequest): Observable<WorkOrderDetail>;
     /**
+     * Get operational work-order summary
+     * @return OK
+     */
+    getWorkOrderSummary(): Observable<WorkOrderSummary>;
+    /**
      * Get one work order
+     * @param id Work-order identifier.
      * @return OK
      */
     getWorkOrder(id: string): Observable<WorkOrderDetail>;
     /**
      * Update editable work-order fields
+     * @param id Work-order identifier.
      * @return OK
      */
     updateWorkOrder(id: string, body: UpdateWorkOrderRequest): Observable<WorkOrderDetail>;
     /**
+     * Get chronological audit history for one work order
+     * @param id Work-order identifier.
+     * @return OK
+     */
+    getWorkOrderAuditEvents(id: string): Observable<WorkOrderAuditEventItem[]>;
+    /**
      * Advance the guarded work-order lifecycle
+     * @param id Work-order identifier.
      * @return OK
      */
     transitionWorkOrder(id: string, body: TransitionWorkOrderRequest): Observable<WorkOrderDetail>;
     /**
      * Cancel a work order
+     * @param id Work-order identifier.
      * @return OK
      */
     cancelWorkOrder(id: string, body: CancelWorkOrderRequest): Observable<WorkOrderDetail>;
@@ -68,14 +83,14 @@ export class Client implements IClient {
 
     /**
      * List and filter work orders
-     * @param page (optional) 
-     * @param pageSize (optional) 
-     * @param status (optional) 
-     * @param priority (optional) 
-     * @param site (optional) 
-     * @param slaRisk (optional) 
-     * @param sort (optional) 
-     * @param direction (optional) 
+     * @param page (optional) One-based page number.
+     * @param pageSize (optional) Items per page, from 1 to 100.
+     * @param status (optional) Optional work-order status filter.
+     * @param priority (optional) Optional priority filter.
+     * @param site (optional) Optional exact site filter.
+     * @param slaRisk (optional) Optional SLA-risk filter.
+     * @param sort (optional) Allowed sort field.
+     * @param direction (optional) Ascending or descending sort direction.
      * @return OK
      */
     listWorkOrders(page?: number | undefined, pageSize?: number | undefined, status?: WorkOrderStatus | undefined, priority?: WorkOrderPriority | undefined, site?: string | undefined, slaRisk?: boolean | undefined, sort?: WorkOrderSort | undefined, direction?: SortDirection | undefined): Observable<WorkOrderListItemPagedResult> {
@@ -150,6 +165,13 @@ export class Client implements IClient {
             result200 = WorkOrderListItemPagedResult.fromJS(resultData200);
             return _observableOf(result200);
             }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = HttpValidationProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
         } else if (status !== 200 && status !== 204) {
             return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
@@ -206,6 +228,65 @@ export class Client implements IClient {
             result201 = WorkOrderDetail.fromJS(resultData201);
             return _observableOf(result201);
             }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = HttpValidationProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Get operational work-order summary
+     * @return OK
+     */
+    getWorkOrderSummary(): Observable<WorkOrderSummary> {
+        let url_ = this.baseUrl + "/api/work-orders/summary";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetWorkOrderSummary(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetWorkOrderSummary(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<WorkOrderSummary>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<WorkOrderSummary>;
+        }));
+    }
+
+    protected processGetWorkOrderSummary(response: HttpResponseBase): Observable<WorkOrderSummary> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = WorkOrderSummary.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
         } else if (status !== 200 && status !== 204) {
             return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
@@ -216,6 +297,7 @@ export class Client implements IClient {
 
     /**
      * Get one work order
+     * @param id Work-order identifier.
      * @return OK
      */
     getWorkOrder(id: string): Observable<WorkOrderDetail> {
@@ -261,6 +343,13 @@ export class Client implements IClient {
             result200 = WorkOrderDetail.fromJS(resultData200);
             return _observableOf(result200);
             }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
         } else if (status !== 200 && status !== 204) {
             return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
@@ -271,6 +360,7 @@ export class Client implements IClient {
 
     /**
      * Update editable work-order fields
+     * @param id Work-order identifier.
      * @return OK
      */
     updateWorkOrder(id: string, body: UpdateWorkOrderRequest): Observable<WorkOrderDetail> {
@@ -320,6 +410,97 @@ export class Client implements IClient {
             result200 = WorkOrderDetail.fromJS(resultData200);
             return _observableOf(result200);
             }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = HttpValidationProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 409) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result409: any = null;
+            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result409 = ProblemDetails.fromJS(resultData409);
+            return throwException("Conflict", status, _responseText, _headers, result409);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Get chronological audit history for one work order
+     * @param id Work-order identifier.
+     * @return OK
+     */
+    getWorkOrderAuditEvents(id: string): Observable<WorkOrderAuditEventItem[]> {
+        let url_ = this.baseUrl + "/api/work-orders/{id}/audit-events";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetWorkOrderAuditEvents(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetWorkOrderAuditEvents(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<WorkOrderAuditEventItem[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<WorkOrderAuditEventItem[]>;
+        }));
+    }
+
+    protected processGetWorkOrderAuditEvents(response: HttpResponseBase): Observable<WorkOrderAuditEventItem[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(WorkOrderAuditEventItem.fromJS(item));
+            }
+            else {
+                result200 = null as any;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
         } else if (status !== 200 && status !== 204) {
             return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
@@ -330,6 +511,7 @@ export class Client implements IClient {
 
     /**
      * Advance the guarded work-order lifecycle
+     * @param id Work-order identifier.
      * @return OK
      */
     transitionWorkOrder(id: string, body: TransitionWorkOrderRequest): Observable<WorkOrderDetail> {
@@ -379,6 +561,27 @@ export class Client implements IClient {
             result200 = WorkOrderDetail.fromJS(resultData200);
             return _observableOf(result200);
             }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = HttpValidationProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 409) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result409: any = null;
+            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result409 = ProblemDetails.fromJS(resultData409);
+            return throwException("Conflict", status, _responseText, _headers, result409);
+            }));
         } else if (status !== 200 && status !== 204) {
             return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
@@ -389,6 +592,7 @@ export class Client implements IClient {
 
     /**
      * Cancel a work order
+     * @param id Work-order identifier.
      * @return OK
      */
     cancelWorkOrder(id: string, body: CancelWorkOrderRequest): Observable<WorkOrderDetail> {
@@ -438,6 +642,27 @@ export class Client implements IClient {
             result200 = WorkOrderDetail.fromJS(resultData200);
             return _observableOf(result200);
             }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = HttpValidationProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 409) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result409: any = null;
+            let resultData409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result409 = ProblemDetails.fromJS(resultData409);
+            return throwException("Conflict", status, _responseText, _headers, result409);
+            }));
         } else if (status !== 200 && status !== 204) {
             return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
@@ -448,8 +673,8 @@ export class Client implements IClient {
 }
 
 export class CancelWorkOrderRequest implements ICancelWorkOrderRequest {
-    reason?: string | undefined;
-    version?: string | undefined;
+    reason!: string;
+    version!: string;
 
     constructor(data?: ICancelWorkOrderRequest) {
         if (data) {
@@ -483,16 +708,16 @@ export class CancelWorkOrderRequest implements ICancelWorkOrderRequest {
 }
 
 export interface ICancelWorkOrderRequest {
-    reason?: string | undefined;
-    version?: string | undefined;
+    reason: string;
+    version: string;
 }
 
 export class CreateWorkOrderRequest implements ICreateWorkOrderRequest {
-    reference?: string | undefined;
-    site?: string | undefined;
-    summary?: string | undefined;
-    priority?: WorkOrderPriority;
-    dueAt?: Date;
+    reference!: string;
+    site!: string;
+    summary!: string;
+    priority!: WorkOrderPriority;
+    dueAt!: Date;
 
     constructor(data?: ICreateWorkOrderRequest) {
         if (data) {
@@ -532,11 +757,155 @@ export class CreateWorkOrderRequest implements ICreateWorkOrderRequest {
 }
 
 export interface ICreateWorkOrderRequest {
-    reference?: string | undefined;
-    site?: string | undefined;
-    summary?: string | undefined;
-    priority?: WorkOrderPriority;
-    dueAt?: Date;
+    reference: string;
+    site: string;
+    summary: string;
+    priority: WorkOrderPriority;
+    dueAt: Date;
+}
+
+export class HttpValidationProblemDetails implements IHttpValidationProblemDetails {
+    type?: string | undefined;
+    title?: string | undefined;
+    status?: number | undefined;
+    detail?: string | undefined;
+    instance?: string | undefined;
+    errors?: { [key: string]: string[]; } | undefined;
+
+    [key: string]: any;
+
+    constructor(data?: IHttpValidationProblemDetails) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.type = _data["type"];
+            this.title = _data["title"];
+            this.status = _data["status"];
+            this.detail = _data["detail"];
+            this.instance = _data["instance"];
+            if (_data["errors"]) {
+                this.errors = {} as any;
+                for (let key in _data["errors"]) {
+                    if (_data["errors"].hasOwnProperty(key))
+                        (this.errors as any)![key] = _data["errors"][key] !== undefined ? _data["errors"][key] : [];
+                }
+            }
+        }
+    }
+
+    static fromJS(data: any): HttpValidationProblemDetails {
+        data = typeof data === 'object' ? data : {};
+        let result = new HttpValidationProblemDetails();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["type"] = this.type;
+        data["title"] = this.title;
+        data["status"] = this.status;
+        data["detail"] = this.detail;
+        data["instance"] = this.instance;
+        if (this.errors) {
+            data["errors"] = {};
+            for (let key in this.errors) {
+                if (this.errors.hasOwnProperty(key))
+                    (data["errors"] as any)[key] = (this.errors as any)[key];
+            }
+        }
+        return data;
+    }
+}
+
+export interface IHttpValidationProblemDetails {
+    type?: string | undefined;
+    title?: string | undefined;
+    status?: number | undefined;
+    detail?: string | undefined;
+    instance?: string | undefined;
+    errors?: { [key: string]: string[]; } | undefined;
+
+    [key: string]: any;
+}
+
+export class ProblemDetails implements IProblemDetails {
+    type?: string | undefined;
+    title?: string | undefined;
+    status?: number | undefined;
+    detail?: string | undefined;
+    instance?: string | undefined;
+
+    [key: string]: any;
+
+    constructor(data?: IProblemDetails) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.type = _data["type"];
+            this.title = _data["title"];
+            this.status = _data["status"];
+            this.detail = _data["detail"];
+            this.instance = _data["instance"];
+        }
+    }
+
+    static fromJS(data: any): ProblemDetails {
+        data = typeof data === 'object' ? data : {};
+        let result = new ProblemDetails();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["type"] = this.type;
+        data["title"] = this.title;
+        data["status"] = this.status;
+        data["detail"] = this.detail;
+        data["instance"] = this.instance;
+        return data;
+    }
+}
+
+export interface IProblemDetails {
+    type?: string | undefined;
+    title?: string | undefined;
+    status?: number | undefined;
+    detail?: string | undefined;
+    instance?: string | undefined;
+
+    [key: string]: any;
 }
 
 export enum SortDirection {
@@ -545,9 +914,9 @@ export enum SortDirection {
 }
 
 export class TransitionWorkOrderRequest implements ITransitionWorkOrderRequest {
-    targetStatus?: WorkOrderStatus;
+    targetStatus!: WorkOrderStatus;
     assignee?: string | undefined;
-    version?: string | undefined;
+    version!: string;
 
     constructor(data?: ITransitionWorkOrderRequest) {
         if (data) {
@@ -583,18 +952,18 @@ export class TransitionWorkOrderRequest implements ITransitionWorkOrderRequest {
 }
 
 export interface ITransitionWorkOrderRequest {
-    targetStatus?: WorkOrderStatus;
+    targetStatus: WorkOrderStatus;
     assignee?: string | undefined;
-    version?: string | undefined;
+    version: string;
 }
 
 export class UpdateWorkOrderRequest implements IUpdateWorkOrderRequest {
-    site?: string | undefined;
-    summary?: string | undefined;
-    priority?: WorkOrderPriority;
-    dueAt?: Date;
+    site!: string;
+    summary!: string;
+    priority!: WorkOrderPriority;
+    dueAt!: Date;
     assignee?: string | undefined;
-    version?: string | undefined;
+    version!: string;
 
     constructor(data?: IUpdateWorkOrderRequest) {
         if (data) {
@@ -636,12 +1005,85 @@ export class UpdateWorkOrderRequest implements IUpdateWorkOrderRequest {
 }
 
 export interface IUpdateWorkOrderRequest {
-    site?: string | undefined;
-    summary?: string | undefined;
-    priority?: WorkOrderPriority;
-    dueAt?: Date;
+    site: string;
+    summary: string;
+    priority: WorkOrderPriority;
+    dueAt: Date;
     assignee?: string | undefined;
-    version?: string | undefined;
+    version: string;
+}
+
+export class WorkOrderAuditEventItem implements IWorkOrderAuditEventItem {
+    id?: string;
+    workOrderId?: string;
+    eventType?: WorkOrderAuditEventType;
+    fromStatus?: WorkOrderStatus;
+    toStatus?: WorkOrderStatus;
+    actorObjectId?: string | undefined;
+    actorDisplayName?: string | undefined;
+    occurredAt?: Date;
+    reason?: string | undefined;
+
+    constructor(data?: IWorkOrderAuditEventItem) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.workOrderId = _data["workOrderId"];
+            this.eventType = _data["eventType"];
+            this.fromStatus = _data["fromStatus"];
+            this.toStatus = _data["toStatus"];
+            this.actorObjectId = _data["actorObjectId"];
+            this.actorDisplayName = _data["actorDisplayName"];
+            this.occurredAt = _data["occurredAt"] ? new Date(_data["occurredAt"].toString()) : undefined as any;
+            this.reason = _data["reason"];
+        }
+    }
+
+    static fromJS(data: any): WorkOrderAuditEventItem {
+        data = typeof data === 'object' ? data : {};
+        let result = new WorkOrderAuditEventItem();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["workOrderId"] = this.workOrderId;
+        data["eventType"] = this.eventType;
+        data["fromStatus"] = this.fromStatus;
+        data["toStatus"] = this.toStatus;
+        data["actorObjectId"] = this.actorObjectId;
+        data["actorDisplayName"] = this.actorDisplayName;
+        data["occurredAt"] = this.occurredAt ? this.occurredAt.toISOString() : undefined as any;
+        data["reason"] = this.reason;
+        return data;
+    }
+}
+
+export interface IWorkOrderAuditEventItem {
+    id?: string;
+    workOrderId?: string;
+    eventType?: WorkOrderAuditEventType;
+    fromStatus?: WorkOrderStatus;
+    toStatus?: WorkOrderStatus;
+    actorObjectId?: string | undefined;
+    actorDisplayName?: string | undefined;
+    occurredAt?: Date;
+    reason?: string | undefined;
+}
+
+export enum WorkOrderAuditEventType {
+    StatusChanged = "StatusChanged",
+    Cancelled = "Cancelled",
 }
 
 export class WorkOrderDetail implements IWorkOrderDetail {
@@ -883,6 +1325,70 @@ export enum WorkOrderStatus {
     Blocked = "Blocked",
     Completed = "Completed",
     Cancelled = "Cancelled",
+}
+
+export class WorkOrderSummary implements IWorkOrderSummary {
+    plannedCount?: number;
+    activeCount?: number;
+    blockedCount?: number;
+    slaAtRiskCount?: number;
+    completedCount?: number;
+    cancelledCount?: number;
+    openSiteCount?: number;
+    totalCount?: number;
+
+    constructor(data?: IWorkOrderSummary) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.plannedCount = _data["plannedCount"];
+            this.activeCount = _data["activeCount"];
+            this.blockedCount = _data["blockedCount"];
+            this.slaAtRiskCount = _data["slaAtRiskCount"];
+            this.completedCount = _data["completedCount"];
+            this.cancelledCount = _data["cancelledCount"];
+            this.openSiteCount = _data["openSiteCount"];
+            this.totalCount = _data["totalCount"];
+        }
+    }
+
+    static fromJS(data: any): WorkOrderSummary {
+        data = typeof data === 'object' ? data : {};
+        let result = new WorkOrderSummary();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["plannedCount"] = this.plannedCount;
+        data["activeCount"] = this.activeCount;
+        data["blockedCount"] = this.blockedCount;
+        data["slaAtRiskCount"] = this.slaAtRiskCount;
+        data["completedCount"] = this.completedCount;
+        data["cancelledCount"] = this.cancelledCount;
+        data["openSiteCount"] = this.openSiteCount;
+        data["totalCount"] = this.totalCount;
+        return data;
+    }
+}
+
+export interface IWorkOrderSummary {
+    plannedCount?: number;
+    activeCount?: number;
+    blockedCount?: number;
+    slaAtRiskCount?: number;
+    completedCount?: number;
+    cancelledCount?: number;
+    openSiteCount?: number;
+    totalCount?: number;
 }
 
 export class ApiException extends Error {

@@ -17,6 +17,7 @@
           {
             "name": "Page",
             "in": "query",
+            "description": "One-based page number.",
             "schema": {
               "type": "integer",
               "format": "int32",
@@ -26,6 +27,7 @@
           {
             "name": "PageSize",
             "in": "query",
+            "description": "Items per page, from 1 to 100.",
             "schema": {
               "type": "integer",
               "format": "int32",
@@ -35,6 +37,7 @@
           {
             "name": "Status",
             "in": "query",
+            "description": "Optional work-order status filter.",
             "schema": {
               "$ref": "#/components/schemas/WorkOrderStatus"
             }
@@ -42,6 +45,7 @@
           {
             "name": "Priority",
             "in": "query",
+            "description": "Optional priority filter.",
             "schema": {
               "$ref": "#/components/schemas/WorkOrderPriority"
             }
@@ -49,6 +53,7 @@
           {
             "name": "Site",
             "in": "query",
+            "description": "Optional exact site filter.",
             "schema": {
               "type": "string"
             }
@@ -56,6 +61,7 @@
           {
             "name": "SlaRisk",
             "in": "query",
+            "description": "Optional SLA-risk filter.",
             "schema": {
               "type": "boolean"
             }
@@ -63,6 +69,7 @@
           {
             "name": "Sort",
             "in": "query",
+            "description": "Allowed sort field.",
             "schema": {
               "$ref": "#/components/schemas/WorkOrderSort"
             }
@@ -70,6 +77,7 @@
           {
             "name": "Direction",
             "in": "query",
+            "description": "Ascending or descending sort direction.",
             "schema": {
               "$ref": "#/components/schemas/SortDirection"
             }
@@ -82,6 +90,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WorkOrderListItemPagedResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
                 }
               }
             }
@@ -114,6 +132,38 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/work-orders/summary": {
+      "get": {
+        "tags": [
+          "Work orders"
+        ],
+        "summary": "Get operational work-order summary",
+        "description": "Returns database-wide status, SLA-risk, and active-site aggregate counts.",
+        "operationId": "GetWorkOrderSummary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderSummary"
+                }
+              }
+            }
           }
         }
       }
@@ -129,6 +179,7 @@
           {
             "name": "id",
             "in": "path",
+            "description": "Work-order identifier.",
             "required": true,
             "schema": {
               "type": "string",
@@ -146,6 +197,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
@@ -159,6 +220,7 @@
           {
             "name": "id",
             "in": "path",
+            "description": "Work-order identifier.",
             "required": true,
             "schema": {
               "type": "string",
@@ -186,6 +248,83 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/work-orders/{id}/audit-events": {
+      "get": {
+        "tags": [
+          "Work orders"
+        ],
+        "summary": "Get chronological audit history for one work order",
+        "description": "Returns persisted lifecycle transition and cancellation audit events for the work order.",
+        "operationId": "GetWorkOrderAuditEvents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Work-order identifier.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkOrderAuditEventItem"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -201,6 +340,7 @@
           {
             "name": "id",
             "in": "path",
+            "description": "Work-order identifier.",
             "required": true,
             "schema": {
               "type": "string",
@@ -228,6 +368,36 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -243,6 +413,7 @@
           {
             "name": "id",
             "in": "path",
+            "description": "Work-order identifier.",
             "required": true,
             "schema": {
               "type": "string",
@@ -270,6 +441,36 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -278,33 +479,44 @@
   "components": {
     "schemas": {
       "CancelWorkOrderRequest": {
+        "required": [
+          "reason",
+          "version"
+        ],
         "type": "object",
         "properties": {
           "reason": {
-            "type": "string",
-            "nullable": true
+            "minLength": 1,
+            "type": "string"
           },
           "version": {
-            "type": "string",
-            "nullable": true
+            "minLength": 1,
+            "type": "string"
           }
         },
         "additionalProperties": false
       },
       "CreateWorkOrderRequest": {
+        "required": [
+          "dueAt",
+          "priority",
+          "reference",
+          "site",
+          "summary"
+        ],
         "type": "object",
         "properties": {
           "reference": {
-            "type": "string",
-            "nullable": true
+            "minLength": 1,
+            "type": "string"
           },
           "site": {
-            "type": "string",
-            "nullable": true
+            "minLength": 1,
+            "type": "string"
           },
           "summary": {
-            "type": "string",
-            "nullable": true
+            "minLength": 1,
+            "type": "string"
           },
           "priority": {
             "$ref": "#/components/schemas/WorkOrderPriority"
@@ -316,6 +528,70 @@
         },
         "additionalProperties": false
       },
+      "HttpValidationProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "instance": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": { }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "instance": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": { }
+      },
       "SortDirection": {
         "enum": [
           "Ascending",
@@ -324,6 +600,10 @@
         "type": "string"
       },
       "TransitionWorkOrderRequest": {
+        "required": [
+          "targetStatus",
+          "version"
+        ],
         "type": "object",
         "properties": {
           "targetStatus": {
@@ -334,22 +614,29 @@
             "nullable": true
           },
           "version": {
-            "type": "string",
-            "nullable": true
+            "minLength": 1,
+            "type": "string"
           }
         },
         "additionalProperties": false
       },
       "UpdateWorkOrderRequest": {
+        "required": [
+          "dueAt",
+          "priority",
+          "site",
+          "summary",
+          "version"
+        ],
         "type": "object",
         "properties": {
           "site": {
-            "type": "string",
-            "nullable": true
+            "minLength": 1,
+            "type": "string"
           },
           "summary": {
-            "type": "string",
-            "nullable": true
+            "minLength": 1,
+            "type": "string"
           },
           "priority": {
             "$ref": "#/components/schemas/WorkOrderPriority"
@@ -363,11 +650,57 @@
             "nullable": true
           },
           "version": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkOrderAuditEventItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "$ref": "#/components/schemas/WorkOrderAuditEventType"
+          },
+          "fromStatus": {
+            "$ref": "#/components/schemas/WorkOrderStatus"
+          },
+          "toStatus": {
+            "$ref": "#/components/schemas/WorkOrderStatus"
+          },
+          "actorObjectId": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
             "type": "string",
             "nullable": true
           }
         },
         "additionalProperties": false
+      },
+      "WorkOrderAuditEventType": {
+        "enum": [
+          "StatusChanged",
+          "Cancelled"
+        ],
+        "type": "string"
       },
       "WorkOrderDetail": {
         "type": "object",
@@ -527,6 +860,44 @@
           "Cancelled"
         ],
         "type": "string"
+      },
+      "WorkOrderSummary": {
+        "type": "object",
+        "properties": {
+          "plannedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blockedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "slaAtRiskCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "completedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cancelledCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openSiteCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

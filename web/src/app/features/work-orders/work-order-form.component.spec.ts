@@ -27,6 +27,8 @@ describe('WorkOrderFormComponent', () => {
     create.mockReturnValue(of(new WorkOrderDetail({ id: 'created-id' })));
     component.submit();
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ reference: 'WO-1' }));
+    const request = create.mock.calls[0][0];
+    expect(request.dueAt).toEqual(new Date(2026, 7, 4, 8, 0, 0, 0));
     expect(navigate).toHaveBeenCalledWith(['/work-orders', 'created-id']);
     expect(component.saving()).toBe(false);
   });

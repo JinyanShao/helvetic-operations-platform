@@ -35,6 +35,61 @@ public sealed class WorkOrderRepository(OperationsDbContext dbContext) : IWorkOr
         return new PagedResult<WorkOrderListItem>(items, query.Page, query.PageSize, total);
     }
 
+    public async Task<WorkOrderSummary> GetSummaryAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var threshold = now.AddHours(2);
+        var orders = dbContext.WorkOrders.AsNoTracking();
+
+        var statusCounts = await orders
+            .GroupBy(x => x.Status)
+            .Select(group => new { Status = group.Key, Count = group.Count() })
+            .ToListAsync(cancellationToken);
+
+        var countsByStatus = statusCounts.ToDictionary(x => x.Status, x => x.Count);
+        int CountOf(WorkOrderStatus status) => countsByStatus.GetValueOrDefault(status);
+
+        var planned = CountOf(WorkOrderStatus.Planned);
+        var dispatched = CountOf(WorkOrderStatus.Dispatched);
+        var inProgress = CountOf(WorkOrderStatus.InProgress);
+        var blocked = CountOf(WorkOrderStatus.Blocked);
+        var completed = CountOf(WorkOrderStatus.Completed);
+        var cancelled = CountOf(WorkOrderStatus.Cancelled);
+
+        var slaAtRisk = await orders.CountAsync(
+            x => x.Status != WorkOrderStatus.Completed && x.Status != WorkOrderStatus.Cancelled && x.DueAt <= threshold,
+            cancellationToken);
+
+        var openSiteCount = await orders
+            .Where(x => x.Status != WorkOrderStatus.Completed && x.Status != WorkOrderStatus.Cancelled)
+            .Select(x => x.Site)
+            .Distinct()
+            .CountAsync(cancellationToken);
+
+        var total = planned + dispatched + inProgress + blocked + completed + cancelled;
+        return new WorkOrderSummary(
+            planned,
+            dispatched + inProgress + blocked,
+            blocked,
+            slaAtRisk,
+            completed,
+            cancelled,
+            openSiteCount,
+            total);
+    }
+
+    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken) =>
+        dbContext.WorkOrders.AsNoTracking().AnyAsync(x => x.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<WorkOrderAuditEventItem>> GetAuditEventsAsync(Guid workOrderId,
+        CancellationToken cancellationToken) =>
+        await dbContext.WorkOrderAuditEvents.AsNoTracking()
+            .Where(x => x.WorkOrderId == workOrderId)
+            .OrderBy(x => x.OccurredAt)
+            .ThenBy(x => x.Id)
+            .Select(x => new WorkOrderAuditEventItem(x.Id, x.WorkOrderId, x.EventType, x.FromStatus, x.ToStatus,
+                x.ActorObjectId, x.ActorDisplayName, x.OccurredAt, x.Reason))
+            .ToListAsync(cancellationToken);
+
     public async Task<WorkOrder?> GetForUpdateAsync(Guid id, byte[] expectedVersion, CancellationToken cancellationToken)
     {
         var workOrder = await dbContext.WorkOrders.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);

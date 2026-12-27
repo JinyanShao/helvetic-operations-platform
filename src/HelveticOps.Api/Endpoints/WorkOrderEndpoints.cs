@@ -4,6 +4,7 @@ using HelveticOps.Api.Security;
 using HelveticOps.Application.WorkOrders;
 using HelveticOps.Domain.WorkOrders;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using System.ComponentModel.DataAnnotations;
@@ -26,9 +27,20 @@ public static class WorkOrderEndpoints
                 ("site", "Optional exact site filter."), ("slaRisk", "Optional SLA-risk filter."),
                 ("sort", "Allowed sort field."), ("direction", "Ascending or descending sort direction."));
 
+        group.MapGet("/summary", SummaryAsync).RequireAuthorization(OperationsPolicies.Viewer)
+            .WithName("GetWorkOrderSummary").WithSummary("Get operational work-order summary")
+            .WithDescription("Returns database-wide status, SLA-risk, and active-site aggregate counts.")
+            .Produces<WorkOrderSummary>();
+
         group.MapGet("/{id:guid}", GetAsync).RequireAuthorization(OperationsPolicies.Viewer)
             .WithName("GetWorkOrder").WithSummary("Get one work order")
             .Produces<WorkOrderDetail>().ProducesProblem(StatusCodes.Status404NotFound)
+            .WithParameterDescriptions(("id", "Work-order identifier."));
+
+        group.MapGet("/{id:guid}/audit-events", AuditEventsAsync).RequireAuthorization(OperationsPolicies.Viewer)
+            .WithName("GetWorkOrderAuditEvents").WithSummary("Get chronological audit history for one work order")
+            .WithDescription("Returns persisted lifecycle transition and cancellation audit events for the work order.")
+            .Produces<IReadOnlyList<WorkOrderAuditEventItem>>().ProducesProblem(StatusCodes.Status404NotFound)
             .WithParameterDescriptions(("id", "Work-order identifier."));
 
         group.MapPost("/", CreateAsync).RequireAuthorization(OperationsPolicies.Dispatcher)
@@ -65,8 +77,14 @@ public static class WorkOrderEndpoints
             request.Priority, request.Site, request.SlaRisk, request.Sort, request.Direction), cancellationToken));
     }
 
+    private static async Task<IResult> SummaryAsync(WorkOrderService service, CancellationToken cancellationToken) =>
+        Results.Ok(await service.GetSummaryAsync(cancellationToken));
+
     private static async Task<IResult> GetAsync(Guid id, WorkOrderService service, CancellationToken cancellationToken) =>
         Results.Ok(await service.GetAsync(id, cancellationToken));
+
+    private static async Task<IResult> AuditEventsAsync(Guid id, WorkOrderService service, CancellationToken cancellationToken) =>
+        Results.Ok(await service.GetAuditEventsAsync(id, cancellationToken));
 
     private static async Task<IResult> CreateAsync(CreateWorkOrderRequest request,
         IValidator<CreateWorkOrderRequest> validator, WorkOrderService service, CancellationToken cancellationToken)
@@ -135,7 +153,14 @@ internal sealed class WorkOrderParameterDescriptionFilter : IOperationFilter
         {
             var parameter = operation.Parameters.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
-            if (parameter is not null) parameter.Description = description;
+            if (parameter is null) continue;
+            parameter.Description = description;
+
+            // .NET 10 no longer infers pagination defaults from the query record.
+            if (name == "page")
+                parameter.Schema.Default = new OpenApiInteger(new WorkOrderQueryRequest().Page);
+            else if (name == "pageSize")
+                parameter.Schema.Default = new OpenApiInteger(new WorkOrderQueryRequest().PageSize);
         }
     }
 }

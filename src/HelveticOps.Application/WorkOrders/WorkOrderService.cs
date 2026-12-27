@@ -9,8 +9,19 @@ public sealed class WorkOrderService(IWorkOrderRepository repository, TimeProvid
     public Task<PagedResult<WorkOrderListItem>> ListAsync(WorkOrderQuery query, CancellationToken cancellationToken) =>
         repository.QueryAsync(query, Now, cancellationToken);
 
+    public Task<WorkOrderSummary> GetSummaryAsync(CancellationToken cancellationToken) =>
+        repository.GetSummaryAsync(Now, cancellationToken);
+
     public async Task<WorkOrderDetail> GetAsync(Guid id, CancellationToken cancellationToken) =>
         await repository.GetDetailAsync(id, Now, cancellationToken) ?? throw new WorkOrderNotFoundException(id);
+
+    public async Task<IReadOnlyList<WorkOrderAuditEventItem>> GetAuditEventsAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (!await repository.ExistsAsync(id, cancellationToken))
+            throw new WorkOrderNotFoundException(id);
+
+        return await repository.GetAuditEventsAsync(id, cancellationToken);
+    }
 
     public async Task<WorkOrderDetail> CreateAsync(string reference, string site, string summary,
         WorkOrderPriority priority, DateTimeOffset dueAt, CancellationToken cancellationToken)
