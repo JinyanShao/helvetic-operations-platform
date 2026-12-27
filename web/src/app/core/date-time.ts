@@ -46,11 +46,12 @@ export function parseDateTimeLocal(value: string): Date | null {
   const parsed = new Date(year, month - 1, day, hour, minute, second, 0);
   if (Number.isNaN(parsed.getTime())) return null;
 
-  // Reject impossible calendar dates like 2026-02-31 while allowing DST spring-forward rollovers.
+  // Reject impossible calendar dates like 2026-02-31 and non-existent local times during spring-forward.
   if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
     return null;
   }
 
+  if (parsed.getHours() !== hour || parsed.getMinutes() !== minute) return null;
   return parsed;
 }
 

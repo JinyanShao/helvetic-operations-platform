@@ -5,6 +5,7 @@ using HelveticOps.Application.WorkOrders;
 using HelveticOps.Domain.WorkOrders;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.OpenApi.Models;
+using Swashbuckle.AspNetCore.SwaggerGen;
 using System.ComponentModel.DataAnnotations;
 
 namespace HelveticOps.Api.Endpoints;
@@ -19,49 +20,49 @@ public static class WorkOrderEndpoints
             .WithName("ListWorkOrders").WithSummary("List and filter work orders")
             .WithDescription("Returns a safely sorted, server-paged work-order projection. Page size is limited to 100.")
             .Produces<PagedResult<WorkOrderListItem>>().ProducesValidationProblem()
-            .WithOpenApi(operation => DescribeParameters(operation,
+            .WithParameterDescriptions(
                 ("page", "One-based page number."), ("pageSize", "Items per page, from 1 to 100."),
                 ("status", "Optional work-order status filter."), ("priority", "Optional priority filter."),
                 ("site", "Optional exact site filter."), ("slaRisk", "Optional SLA-risk filter."),
-                ("sort", "Allowed sort field."), ("direction", "Ascending or descending sort direction.")));
+                ("sort", "Allowed sort field."), ("direction", "Ascending or descending sort direction."));
 
         group.MapGet("/summary", SummaryAsync).RequireAuthorization(OperationsPolicies.Viewer)
             .WithName("GetWorkOrderSummary").WithSummary("Get operational work-order summary")
             .WithDescription("Returns database-wide status, SLA-risk, and active-site aggregate counts.")
-            .Produces<WorkOrderSummary>().WithOpenApi();
+            .Produces<WorkOrderSummary>();
 
         group.MapGet("/{id:guid}", GetAsync).RequireAuthorization(OperationsPolicies.Viewer)
             .WithName("GetWorkOrder").WithSummary("Get one work order")
             .Produces<WorkOrderDetail>().ProducesProblem(StatusCodes.Status404NotFound)
-            .WithOpenApi(operation => DescribeParameters(operation, ("id", "Work-order identifier.")));
+            .WithParameterDescriptions(("id", "Work-order identifier."));
 
         group.MapGet("/{id:guid}/audit-events", AuditEventsAsync).RequireAuthorization(OperationsPolicies.Viewer)
             .WithName("GetWorkOrderAuditEvents").WithSummary("Get chronological audit history for one work order")
             .WithDescription("Returns persisted lifecycle transition and cancellation audit events for the work order.")
             .Produces<IReadOnlyList<WorkOrderAuditEventItem>>().ProducesProblem(StatusCodes.Status404NotFound)
-            .WithOpenApi(operation => DescribeParameters(operation, ("id", "Work-order identifier.")));
+            .WithParameterDescriptions(("id", "Work-order identifier."));
 
         group.MapPost("/", CreateAsync).RequireAuthorization(OperationsPolicies.Dispatcher)
             .WithName("CreateWorkOrder").WithSummary("Create a work order")
-            .Produces<WorkOrderDetail>(StatusCodes.Status201Created).ProducesValidationProblem().WithOpenApi();
+            .Produces<WorkOrderDetail>(StatusCodes.Status201Created).ProducesValidationProblem();
 
         group.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(OperationsPolicies.Dispatcher)
             .WithName("UpdateWorkOrder").WithSummary("Update editable work-order fields")
             .Produces<WorkOrderDetail>().ProducesValidationProblem().ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithOpenApi(operation => DescribeParameters(operation, ("id", "Work-order identifier.")));
+            .WithParameterDescriptions(("id", "Work-order identifier."));
 
         group.MapPost("/{id:guid}/transitions", TransitionAsync).RequireAuthorization(OperationsPolicies.Dispatcher)
             .WithName("TransitionWorkOrder").WithSummary("Advance the guarded work-order lifecycle")
             .Produces<WorkOrderDetail>().ProducesValidationProblem().ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithOpenApi(operation => DescribeParameters(operation, ("id", "Work-order identifier.")));
+            .WithParameterDescriptions(("id", "Work-order identifier."));
 
         group.MapPost("/{id:guid}/cancel", CancelAsync).RequireAuthorization(OperationsPolicies.Manager)
             .WithName("CancelWorkOrder").WithSummary("Cancel a work order")
             .Produces<WorkOrderDetail>().ProducesValidationProblem().ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithOpenApi(operation => DescribeParameters(operation, ("id", "Work-order identifier.")));
+            .WithParameterDescriptions(("id", "Work-order identifier."));
 
         return endpoints;
     }
@@ -132,17 +133,27 @@ public static class WorkOrderEndpoints
         user.FindFirstValue("oid") ?? user.FindFirstValue(ClaimTypes.NameIdentifier),
         user.FindFirstValue("name") ?? user.Identity?.Name);
 
-    private static OpenApiOperation DescribeParameters(OpenApiOperation operation,
-        params (string Name, string Description)[] descriptions)
+    private static RouteHandlerBuilder WithParameterDescriptions(this RouteHandlerBuilder builder,
+        params (string Name, string Description)[] descriptions) =>
+        builder.WithMetadata(new WorkOrderParameterDescriptions(descriptions));
+}
+
+internal sealed record WorkOrderParameterDescriptions((string Name, string Description)[] Items);
+
+internal sealed class WorkOrderParameterDescriptionFilter : IOperationFilter
+{
+    public void Apply(OpenApiOperation operation, OperationFilterContext context)
     {
-        foreach (var (name, description) in descriptions)
+        var metadata = context.ApiDescription.ActionDescriptor.EndpointMetadata
+            .OfType<WorkOrderParameterDescriptions>().SingleOrDefault();
+        if (metadata is null) return;
+
+        foreach (var (name, description) in metadata.Items)
         {
             var parameter = operation.Parameters.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
             if (parameter is not null) parameter.Description = description;
         }
-
-        return operation;
     }
 }
 

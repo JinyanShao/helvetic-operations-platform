@@ -123,7 +123,10 @@ export class WorkOrderDetailComponent implements OnInit {
     }
 
     const value = this.form.getRawValue();
-    const dueAt = parseDateTimeLocal(value.dueAt);
+    // A local minute cannot distinguish both occurrences of a repeated DST hour.
+    const dueAt = item.dueAt && value.dueAt === formatDateTimeLocal(item.dueAt)
+      ? item.dueAt
+      : parseDateTimeLocal(value.dueAt);
     if (!dueAt) {
       this.form.controls.dueAt.setErrors({ dateTimeLocal: true });
       this.form.markAllAsTouched();

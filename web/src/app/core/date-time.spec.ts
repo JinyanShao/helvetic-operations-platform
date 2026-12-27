@@ -26,6 +26,8 @@ describe('date-time local conversion', () => {
       return;
     }
 
+    expect(parseDateTimeLocal('2026-03-29T02:30')).toBeNull();
+
     // Winter CET (+01:00): 09:30 Zurich === 08:30Z
     const winter = parseDateTimeLocal('2026-01-15T09:30');
     expect(winter?.toISOString()).toBe('2026-01-15T08:30:00.000Z');

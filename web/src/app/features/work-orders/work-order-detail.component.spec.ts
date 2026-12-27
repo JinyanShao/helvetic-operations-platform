@@ -82,7 +82,7 @@ describe('WorkOrderDetailComponent', () => {
   });
 
   it('preserves the exact UTC dueAt instant when editing another field', () => {
-    const originalDueAt = new Date('2026-07-15T07:30:00.000Z');
+    const originalDueAt = new Date('2026-10-25T01:30:42.123Z');
     get.mockReturnValue(of(detail('AAAAAAAAAAA=', WorkOrderStatus.Planned, undefined, originalDueAt)));
     update.mockReturnValue(of(detail('AQAAAAAAAAA=', WorkOrderStatus.Planned, undefined, originalDueAt)));
 
@@ -93,7 +93,7 @@ describe('WorkOrderDetailComponent', () => {
     component.save();
 
     const sentRequest = update.mock.calls[0][1];
-    expect(sentRequest.dueAt.toISOString()).toBe('2026-07-15T07:30:00.000Z');
+    expect(sentRequest.dueAt.toISOString()).toBe('2026-10-25T01:30:42.123Z');
     expect(sentRequest.summary).toBe('Updated lift');
     expect(sentRequest.version).toBe('AAAAAAAAAAA=');
     expect(component.item()?.version).toBe('AQAAAAAAAAA=');

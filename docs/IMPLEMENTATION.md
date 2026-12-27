@@ -52,8 +52,8 @@ This document is the explicit boundary between repository evidence that has been
 
 ### Testing and delivery
 
-- 69 passing backend tests covering domain invariants, Europe/Zurich DST timing, services, repositories, summary/audit queries, API behavior, OpenAPI contract synchronization, policies, migrations and concurrency
-- 30 passing Angular unit tests covering `datetime-local` timezone conversion, facade, dashboard, list, detail, audit history, and form states
+- Backend tests covering domain invariants, Europe/Zurich DST timing, services, repositories, summary/audit queries, API behavior, OpenAPI contract synchronization, policies, migrations and concurrency
+- Angular unit tests covering `datetime-local` timezone conversion, facade, dashboard, list, detail, audit history, and form states
 - 8 Playwright flows configured for authenticated list, filtering/pagination, detail, create, edit, transition, Manager cancellation and conflict recovery
 - Authenticated Playwright provisions its own Work Order data during each run and cancels those records during cleanup
 - Authenticated Playwright is separated from Core CI and runs manually when protected Entra session artifacts and a reachable non-production E2E environment are available
