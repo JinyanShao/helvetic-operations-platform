@@ -56,29 +56,9 @@ public sealed class OpenApiContractTests : IAsyncLifetime
         var liveJson = JsonNode.Parse(liveSwagger);
         var checkedInJson = JsonNode.Parse(checkedInSwagger);
 
-        var differences = new List<string>();
-        Compare(checkedInJson, liveJson, "$", differences);
         Assert.True(
             JsonNode.DeepEquals(checkedInJson, liveJson),
-            $"web/openapi.json is out of sync with live /swagger/v1/swagger.json. Regenerate {checkedInPath} and run npm run api:generate --prefix web.\n" + string.Join("\n", differences.Take(100)));
-    }
-
-    private static void Compare(JsonNode? expected, JsonNode? actual, string path, List<string> differences)
-    {
-        if (JsonNode.DeepEquals(expected, actual)) return;
-        if (expected is JsonObject left && actual is JsonObject right)
-        {
-            foreach (var key in left.Select(p => p.Key).Union(right.Select(p => p.Key)))
-                Compare(left[key], right[key], $"{path}/{key}", differences);
-            return;
-        }
-        if (expected is JsonArray a && actual is JsonArray b && a.Count == b.Count)
-        {
-            for (var i = 0; i < a.Count; i++)
-                Compare(a[i], b[i], $"{path}/{i}", differences);
-            return;
-        }
-        differences.Add($"{path} expected={expected?.ToJsonString()} live={actual?.ToJsonString()}");
+            $"web/openapi.json is out of sync with live /swagger/v1/swagger.json. Regenerate {checkedInPath} and run npm run api:generate --prefix web.");
     }
 
     [Fact]

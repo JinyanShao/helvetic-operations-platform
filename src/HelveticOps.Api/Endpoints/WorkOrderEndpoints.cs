@@ -4,6 +4,7 @@ using HelveticOps.Api.Security;
 using HelveticOps.Application.WorkOrders;
 using HelveticOps.Domain.WorkOrders;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.OpenApi.Any;
 using Microsoft.OpenApi.Models;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using System.ComponentModel.DataAnnotations;
@@ -152,7 +153,14 @@ internal sealed class WorkOrderParameterDescriptionFilter : IOperationFilter
         {
             var parameter = operation.Parameters.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
-            if (parameter is not null) parameter.Description = description;
+            if (parameter is null) continue;
+            parameter.Description = description;
+
+            // .NET 10 no longer infers pagination defaults from the query record.
+            if (name == "page")
+                parameter.Schema.Default = new OpenApiInteger(new WorkOrderQueryRequest().Page);
+            else if (name == "pageSize")
+                parameter.Schema.Default = new OpenApiInteger(new WorkOrderQueryRequest().PageSize);
         }
     }
 }
